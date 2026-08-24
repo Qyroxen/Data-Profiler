@@ -1,49 +1,49 @@
-
 package main
 
 import (
+	"bufio"
 	"fmt"
-	"io/ioutil"
 	"os"
-	"path/filepath"
+	"strconv"
 	"strings"
 )
 
 func main() {
-	dir := "."
-	if len(os.Args) > 1 {
-		dir = os.Args[1]
+	if len(os.Args) < 2 {
+		fmt.Println("Usage: data-profiler <data-file>")
+		return
 	}
-	files := 0
-	lines := 0
-	var sizes []int64
-	filepath.Walk(dir, func(p string, info os.FileInfo, err error) error {
-		if err != nil || info.IsDir() {
-			return nil
-		}
-		if strings.HasPrefix(info.Name(), ".") {
-			return nil
-		}
-		files++
-		lines += countLines(p)
-		sizes = append(sizes, info.Size())
-		return nil
-	})
-	fmt.Printf("files=%d lines=%d size=%d\n", files, lines, sum(sizes))
-}
-
-func countLines(p string) int {
-	b, err := ioutil.ReadFile(p)
+	f, err := os.Open(os.Args[1])
 	if err != nil {
-		return 0
+		fmt.Println("Error:", err)
+		return
 	}
-	return strings.Count(string(b), "\n") + 1
-}
-
-func sum(xs []int64) int64 {
-	var s int64
-	for _, x := range xs {
-		s += x
+	defer f.Close()
+	scanner := bufio.NewScanner(f)
+	cols := map[int][]string{}
+	rown := 0
+	for scanner.Scan() {
+		parts := strings.Split(scanner.Text(), ",")
+		for i, p := range parts {
+			cols[i] = append(cols[i], strings.TrimSpace(p))
+		}
+		rown++
 	}
-	return s
+	fmt.Println("Data Profiler")
+	fmt.Println("=============")
+	fmt.Printf("Rows: %d\n", len(cols[0]))
+	fmt.Printf("Columns: %d\n\n", len(cols))
+	for i, vals := range cols {
+		numCount := 0
+		for _, v := range vals {
+			if _, err := strconv.ParseFloat(v, 64); err == nil {
+				numCount++
+			}
+		}
+		dtype := "string"
+		if float64(numCount) > float64(len(vals))*0.8 {
+			dtype = "numeric"
+		}
+		fmt.Printf("  Col %d: %s (unique: %d, type: %s)\n", i, vals[0], len(vals), dtype)
+	}
 }
